@@ -1,6 +1,17 @@
 <div class="col-sm-12" data-scroll="overflow-x" data-layout="report">
     <div id="rpt_dtl" class="table-responsive display" cellspacing="0" width="100%">
         @if(!empty($attendanceRecords))
+        <style>
+            #attendance .hours {
+                white-space: nowrap;
+                font-variant-numeric: tabular-nums;
+                print-color-adjust: exact;
+                -webkit-print-color-adjust: exact;
+            }
+            #attendance .hours-short { background: #ffe2e2; color: #971b1b; }
+            #attendance .hours-over { background: #d8f5e3; color: #126437; }
+        </style>
+        <p>Jam kerja (JJ:MM) · Merah = kurang dari target · Hijau = lebih dari target · Tanpa warna = sesuai atau tanpa penilaian</p>
         <table id="attendance" class="table table-striped table-bordered">
             <thead>
                 <tr>
@@ -11,6 +22,8 @@
                         {{ \Carbon\Carbon::parse($endDate)->format('d M Y') }}
                     </th>
                     <th rowspan="2">{{ __('Total Attendance') }}</th>
+                    <th rowspan="2">{{ __('Total Hours') }}</th>
+                    <th rowspan="2">{{ __('Selisih Mingguan') }}</th>
                 </tr>
                 <tr>
                     @foreach($datesInWeek as $date)
@@ -23,25 +36,33 @@
                 <tr>
                     <td>{{ $record['employee']->name }}</td>
                     <td>{{ $record['employee']->position }}</td>
-                    @php $totalAttendance = 0; @endphp
                     @foreach($datesInWeek as $date)
+                    @php $daily = $record['attendance'][$date]; @endphp
                     <td>
                         <div>
-                            <strong>In:</strong> {{ $record['attendance'][$date]['checkIn'] }}
+                            <strong>In:</strong> {{ $daily['checkIn'] }}
                         </div>
                         <div>
-                            <strong>Out:</strong> {{ $record['attendance'][$date]['checkOut'] }}
+                            <strong>Out:</strong> {{ $daily['checkOut'] }}
                         </div>
-                        <div>
-                            <strong>Hours:</strong> {{ $record['attendance'][$date]['workHours'] }}
+                        <div @class(['hours', 'hours-short' => $daily['comparison'] === -1, 'hours-over' => $daily['comparison'] === 1])>
+                            <strong>Hours:</strong> {{ $daily['workHours'] }}
                         </div>
-                        @if($record['attendance'][$date]['checkIn'] != '-' && $record['attendance'][$date]['checkOut']
-                        != '-')
-                        @php $totalAttendance++; @endphp
+                        @if($daily['target'])
+                        <small class="text-nowrap">Target: {{ $daily['target'] }}</small>
                         @endif
                     </td>
                     @endforeach
-                    <td class="text-center">{{ $totalAttendance }}</td>
+                    <td class="text-center">{{ $record['totalAttendance'] }}</td>
+                    <td class="text-center"><strong>{{ $record['weeklyHours'] }}</strong></td>
+                    <td class="text-center">
+                        <div @class(['hours', 'hours-short' => $record['difference'] < 0, 'hours-over' => $record['difference'] > 0])>
+                            <strong>{{ $record['differenceHours'] }}</strong>
+                        </div>
+                        @if($record['weeklyTarget'])
+                        <small class="text-nowrap">Target: {{ $record['weeklyTarget'] }}</small>
+                        @endif
+                    </td>
                 </tr>
                 @endforeach
             </tbody>

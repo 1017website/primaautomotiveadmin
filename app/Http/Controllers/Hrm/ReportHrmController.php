@@ -153,6 +153,24 @@ class ReportHRMController extends Controller
     }
 
 
+    private function workTargets(string $position): ?array
+    {
+        if (preg_match('/\bteknisi\b/i', $position)) {
+            return ['weekday' => 480, 'saturday' => 360, 'week' => 46 * 60];
+        }
+
+        if (preg_match('/\badmin\b/i', $position)) {
+            return ['weekday' => 540, 'saturday' => 420, 'week' => 52 * 60];
+        }
+
+        return null;
+    }
+
+    private function formatMinutes(int $minutes): string
+    {
+        return sprintf('%02d:%02d', intdiv($minutes, 60), $minutes % 60);
+    }
+
     public function attendanceViewWeek(Request $request)
     {
         $success = true;
@@ -169,8 +187,9 @@ class ReportHRMController extends Controller
         }
 
         try {
-            $startDate = Carbon::parse($week)->startOfWeek();
-            $endDate = Carbon::parse($week)->endOfWeek();
+            $today = Carbon::today();
+            $startDate = Carbon::parse($week)->startOfWeek(Carbon::MONDAY);
+            $endDate = $startDate->copy()->addDays(6)->endOfDay();
         } catch (\Exception $e) {
             return response()->json([
                 'success' => false,
@@ -201,37 +220,60 @@ class ReportHRMController extends Controller
         foreach ($mechanics as $mechanic) {
             $attendance = [];
 
-            foreach ($datesInWeek as $date) {
+            $weeklyMinutes = 0;
+            $totalAttendance = 0;
+            $targets = $this->workTargets((string) $mechanic->position);
+            $weeklyTarget = $targets['week'] ?? null;
+            if ($startDate->gt($today)) {
+                $weeklyTarget = null;
+            }
+
+            foreach ($datesInWeek as $day => $date) {
                 $records = $attendanceData->get($mechanic->id, collect())->get($date, collect());
 
-                $checkInRecord = $records->where('status', 'in')->first();
-                $checkOutRecord = $records->where('status', 'out')->first();
-
-                $checkIn = $checkInRecord ? $checkInRecord->time : null;
-                $checkOut = $checkOutRecord ? $checkOutRecord->time : null;
+                $checkIn = $records->where('status', 'in')->min('time');
+                $checkOut = $records->where('status', 'out')->max('time');
 
                 $formattedCheckIn = $checkIn ? Carbon::parse($checkIn)->format('H:i') : '-';
                 $formattedCheckOut = $checkOut ? Carbon::parse($checkOut)->format('H:i') : '-';
 
+                $target = $day === 6 ? null : ($targets[$day === 5 ? 'saturday' : 'weekday'] ?? null);
+                $complete = $checkIn && $checkOut && $checkOut >= $checkIn;
+                if ($target !== null && $date === $today->toDateString()) {
+                    if ($today->isWeekday()) {
+                        $weeklyTarget = $today->dayOfWeekIso * $target;
+                    }
+                    if (!$complete) {
+                        $weeklyTarget -= $target;
+                    }
+                }
                 $workHours = '-';
-                if ($checkIn && $checkOut) {
-
-                    $diffInMinutes = Carbon::parse($checkIn)->diffInMinutes(Carbon::parse($checkOut));
-
-                    $hours = floor($diffInMinutes / 60);
-                    $minutes = $diffInMinutes % 60;
-                    $workHours = sprintf('%02d:%02d', $hours, $minutes);
+                $comparison = null;
+                if ($complete) {
+                    $minutes = (int) Carbon::parse($checkIn)->diffInMinutes(Carbon::parse($checkOut), false);
+                    $weeklyMinutes += $minutes;
+                    $totalAttendance++;
+                    $workHours = $this->formatMinutes($minutes);
+                    $comparison = $target === null ? null : ($minutes <=> $target);
                 }
 
                 $attendance[$date] = [
                     'checkIn' => $formattedCheckIn,
                     'checkOut' => $formattedCheckOut,
                     'workHours' => $workHours,
+                    'comparison' => $comparison,
+                    'target' => $target === null ? null : $this->formatMinutes($target),
                 ];
             }
 
+            $difference = $weeklyTarget === null ? null : $weeklyMinutes - $weeklyTarget;
             $attendanceRecords[] = [
                 'employee' => $mechanic,
+                'weeklyTarget' => $weeklyTarget === null ? null : $this->formatMinutes($weeklyTarget),
+                'difference' => $difference,
+                'differenceHours' => $difference === null ? '-' : ($difference < 0 ? '-' : ($difference > 0 ? '+' : '')) . $this->formatMinutes(abs($difference)),
+                'totalAttendance' => $totalAttendance,
+                'weeklyHours' => $this->formatMinutes($weeklyMinutes),
                 'attendance' => $attendance,
                 'location' => $records->first()->location ?? '-'
             ];
