@@ -16,7 +16,8 @@ class Mechanic extends Model {
     protected $table = 'mechanic';
     protected $fillable = [
         'name', 'id_card', 'id_finger', 'birth_date', 'phone', 'address', 'image', 'status', 'position', 'salary',
-        'positional_allowance', 'healthy_allowance', 'other_allowance', 'image_url', 'pin'
+        'positional_allowance', 'healthy_allowance', 'other_allowance', 'image_url', 'pin',
+        'weekday_target', 'saturday_target'
     ];
 
     public function userCreated() {

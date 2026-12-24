@@ -78,6 +78,8 @@
                                 </div>
                             </div>
 
+                            @include('master.mechanic.work-targets')
+
                             <div class="form-group row">
                                 <label for="birth_date" class="col-sm-2 text-left control-label col-form-label">{{ __('Birth Date') }}</label>
                                 <div class="col-sm-10 input-group">

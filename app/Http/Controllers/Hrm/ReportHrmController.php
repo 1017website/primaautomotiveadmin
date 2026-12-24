@@ -154,17 +154,22 @@ class ReportHRMController extends Controller
     }
 
 
-    private function workTargets(string $position): ?array
+    private function workTargets(Mechanic $mechanic): ?array
     {
-        if (preg_match('/\bteknisi\b/i', $position)) {
-            return ['weekday' => 480, 'saturday' => 360];
+        if ($mechanic->weekday_target === null || $mechanic->saturday_target === null) {
+            return null;
         }
 
-        if (preg_match('/\badmin\b/i', $position)) {
-            return ['weekday' => 540, 'saturday' => 420];
-        }
+        return [
+            'weekday' => $this->durationMinutes($mechanic->weekday_target),
+            'saturday' => $this->durationMinutes($mechanic->saturday_target),
+        ];
+    }
 
-        return null;
+    private function durationMinutes(string $duration): int
+    {
+        [$hours, $minutes] = explode(':', $duration);
+        return (int) $hours * 60 + (int) $minutes;
     }
 
     private function formatMinutes(int $minutes): string
@@ -232,7 +237,7 @@ class ReportHRMController extends Controller
 
             $weeklyMinutes = 0;
             $totalAttendance = 0;
-            $targets = $this->workTargets((string) $mechanic->position);
+            $targets = $this->workTargets($mechanic);
             $weeklyTarget = $targets && $startDate->lte($today) ? 0 : null;
 
             foreach ($datesInWeek as $day => $date) {
@@ -249,6 +254,9 @@ class ReportHRMController extends Controller
                     $target = $targets[$day === 5 ? 'saturday' : 'weekday'];
                 }
                 $complete = $checkIn && $checkOut && $checkOut >= $checkIn;
+                if ($target === 0) {
+                    $target = null;
+                }
                 if ($target !== null && ($date < $todayDate || ($date === $todayDate && $complete))) {
                     $weeklyTarget += $target;
                 }

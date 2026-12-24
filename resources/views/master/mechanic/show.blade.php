@@ -84,6 +84,18 @@
 
                         <div class="border-top"></div>
                         <div class="row p-3">
+                            <div class="col-sm-3"><strong>Work Targets</strong></div>
+                            <div class="col-sm-9">
+                                @if($mechanic->weekday_target !== null)
+                                    Mon–Fri: {{ $mechanic->weekday_target }} per day · Saturday: {{ $mechanic->saturday_target }}
+                                @else
+                                    No target assigned
+                                @endif
+                            </div>
+                        </div>
+
+                        <div class="border-top"></div>
+                        <div class="row p-3">
                             <div class="col-sm-3">
                                 <strong>{{ __('Birth Date') }}</strong>
                             </div>

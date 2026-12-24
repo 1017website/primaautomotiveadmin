@@ -23,9 +23,18 @@ class MechanicController extends Controller
         return view('master.mechanic.create');
     }
 
+    private function workTargetRules(): array
+    {
+        $duration = 'regex:/^(?:[01][0-9]|2[0-3]):[0-5][0-9]$/';
+        return [
+            'weekday_target' => ['nullable', 'required_with:saturday_target', $duration],
+            'saturday_target' => ['nullable', 'required_with:weekday_target', $duration],
+        ];
+    }
+
     public function store(Request $request)
     {
-        $validateData = $request->validate([
+        $validateData = $request->validate($this->workTargetRules() + [
             'name' => 'required|max:255',
             'position' => 'max:255',
             'id_card' => 'image|file|max:2048',
@@ -104,7 +113,7 @@ class MechanicController extends Controller
 
     public function update(Request $request, Mechanic $mechanic)
     {
-        $validateData = $request->validate([
+        $validateData = $request->validate($this->workTargetRules() + [
             'name' => 'required|max:255',
             'position' => 'max:255',
             'id_card' => 'image|file|max:2048',
