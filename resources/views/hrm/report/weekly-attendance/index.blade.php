@@ -47,6 +47,15 @@
                     </div>
 
                     <div class="form-group row">
+                        <div class="offset-sm-2 col-sm-10">
+                            <div class="form-check">
+                                <input type="checkbox" class="form-check-input" id="below_target" name="below_target">
+                                <label class="form-check-label" for="below_target">Show only employees below weekly target</label>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="form-group row">
                         <div class="col-sm-3 input-group">
                             <button type="button" class="btn btn-default" id="search">Show</button>
                             <button type="button" class="btn btn-default" id="print">Print</button>
@@ -67,7 +76,8 @@
                 dataType: 'json',
                 data: {
                     'week': $('#week').val(),
-                    'location': $('#location').val()
+                    'location': $('#location').val(),
+                    'below_target': $('#below_target').is(':checked')
                 },
                 success: function (res) {
                     console.log(res);

@@ -10,6 +10,7 @@ use Carbon\Carbon;
 use App\Exports\AttendanceExport;
 use App\Models\Attendance;
 use App\Models\Mechanic;
+use App\Models\Note;
 
 class ReportHRMController extends Controller
 {
@@ -156,11 +157,11 @@ class ReportHRMController extends Controller
     private function workTargets(string $position): ?array
     {
         if (preg_match('/\bteknisi\b/i', $position)) {
-            return ['weekday' => 480, 'saturday' => 360, 'week' => 46 * 60];
+            return ['weekday' => 480, 'saturday' => 360];
         }
 
         if (preg_match('/\badmin\b/i', $position)) {
-            return ['weekday' => 540, 'saturday' => 420, 'week' => 52 * 60];
+            return ['weekday' => 540, 'saturday' => 420];
         }
 
         return null;
@@ -178,6 +179,7 @@ class ReportHRMController extends Controller
 
         $week = $request->input('week');
         $location = $request->input('location', 'all');
+        $belowTarget = $request->boolean('below_target');
 
         if (empty($week)) {
             return response()->json([
@@ -210,6 +212,14 @@ class ReportHRMController extends Controller
         $mechanicIds = $attendanceData->keys();
         $mechanics = Mechanic::whereIn('id', $mechanicIds)->where('status', 1)->get();
 
+        $holidays = Note::where('color', 'red')
+            ->whereBetween('date', [$startDate, $endDate])
+            ->orderBy('title')
+            ->get(['date', 'title'])
+            ->groupBy(fn ($note) => $note->date->toDateString())
+            ->map(fn ($events) => $events->pluck('title')->unique());
+
+        $todayDate = $today->toDateString();
         $datesInWeek = [];
         for ($day = 0; $day < 7; $day++) {
             $datesInWeek[] = $startDate->copy()->addDays($day)->format('Y-m-d');
@@ -223,10 +233,7 @@ class ReportHRMController extends Controller
             $weeklyMinutes = 0;
             $totalAttendance = 0;
             $targets = $this->workTargets((string) $mechanic->position);
-            $weeklyTarget = $targets['week'] ?? null;
-            if ($startDate->gt($today)) {
-                $weeklyTarget = null;
-            }
+            $weeklyTarget = $targets && $startDate->lte($today) ? 0 : null;
 
             foreach ($datesInWeek as $day => $date) {
                 $records = $attendanceData->get($mechanic->id, collect())->get($date, collect());
@@ -237,15 +244,13 @@ class ReportHRMController extends Controller
                 $formattedCheckIn = $checkIn ? Carbon::parse($checkIn)->format('H:i') : '-';
                 $formattedCheckOut = $checkOut ? Carbon::parse($checkOut)->format('H:i') : '-';
 
-                $target = $day === 6 ? null : ($targets[$day === 5 ? 'saturday' : 'weekday'] ?? null);
+                $target = null;
+                if ($targets && $day !== 6 && !$holidays->has($date)) {
+                    $target = $targets[$day === 5 ? 'saturday' : 'weekday'];
+                }
                 $complete = $checkIn && $checkOut && $checkOut >= $checkIn;
-                if ($target !== null && $date === $today->toDateString()) {
-                    if ($today->isWeekday()) {
-                        $weeklyTarget = $today->dayOfWeekIso * $target;
-                    }
-                    if (!$complete) {
-                        $weeklyTarget -= $target;
-                    }
+                if ($target !== null && ($date < $todayDate || ($date === $todayDate && $complete))) {
+                    $weeklyTarget += $target;
                 }
                 $workHours = '-';
                 $comparison = null;
@@ -267,6 +272,10 @@ class ReportHRMController extends Controller
             }
 
             $difference = $weeklyTarget === null ? null : $weeklyMinutes - $weeklyTarget;
+            if ($belowTarget && ($difference === null || $difference >= 0)) {
+                continue;
+            }
+
             $attendanceRecords[] = [
                 'employee' => $mechanic,
                 'weeklyTarget' => $weeklyTarget === null ? null : $this->formatMinutes($weeklyTarget),
@@ -279,11 +288,15 @@ class ReportHRMController extends Controller
             ];
         }
 
+        usort($attendanceRecords, static function ($a, $b) {
+            return ($a['difference'] ?? PHP_INT_MAX) <=> ($b['difference'] ?? PHP_INT_MAX);
+        });
+
         $data = [
             'success' => $success,
             'message' => $message,
             'filter' => $request->all(),
-            'html' => view('hrm.report.weekly-attendance.view', compact('attendanceRecords', 'datesInWeek', 'week', 'startDate', 'endDate'))->render()
+            'html' => view('hrm.report.weekly-attendance.view', compact('attendanceRecords', 'datesInWeek', 'week', 'startDate', 'endDate', 'holidays', 'belowTarget'))->render()
         ];
 
         return response()->json($data);

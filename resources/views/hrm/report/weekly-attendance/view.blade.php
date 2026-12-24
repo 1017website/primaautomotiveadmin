@@ -10,24 +10,44 @@
             }
             #attendance .hours-short { background: #ffe2e2; color: #971b1b; }
             #attendance .hours-over { background: #d8f5e3; color: #126437; }
+            #attendance .holiday {
+                color: #971b1b;
+                white-space: normal;
+                overflow-wrap: anywhere;
+                text-transform: none;
+                max-width: 14em;
+            }
         </style>
-        <p>Jam kerja (JJ:MM) · Merah = kurang dari target · Hijau = lebih dari target · Tanpa warna = sesuai atau tanpa penilaian</p>
+        <p>Hours worked (HH:MM) · Red = below target · Green = above target · No highlight = on target or not assessed</p>
         <table id="attendance" class="table table-striped table-bordered">
             <thead>
                 <tr>
                     <th rowspan="2">{{ __('Employee Name') }}</th>
                     <th rowspan="2">{{ __('Position') }}</th>
                     <th colspan="7" class="text-center">
-                        {{ \Carbon\Carbon::parse($startDate)->format('d M Y') }} -
-                        {{ \Carbon\Carbon::parse($endDate)->format('d M Y') }}
+                        {{ $startDate->format('d M Y') }} -
+                        {{ $endDate->format('d M Y') }}
                     </th>
                     <th rowspan="2">{{ __('Total Attendance') }}</th>
                     <th rowspan="2">{{ __('Total Hours') }}</th>
-                    <th rowspan="2">{{ __('Selisih Mingguan') }}</th>
+                    <th rowspan="2">{{ __('Weekly Target') }}</th>
+                    <th rowspan="2">{{ __('Weekly Difference') }}</th>
                 </tr>
                 <tr>
                     @foreach($datesInWeek as $date)
-                    <th>{{ \Carbon\Carbon::parse($date)->format('D') }}</th>
+                    <th scope="col">
+                        @php $columnDate = \Carbon\Carbon::parse($date); @endphp
+                        {{ $columnDate->format('D') }}
+                        <div class="text-nowrap">{{ $columnDate->format('d M') }}</div>
+                        @if($holidays->has($date))
+                        <div class="holiday">
+                            <strong>Holiday</strong>
+                            @foreach($holidays[$date] as $title)
+                            <div>{{ $title }}</div>
+                            @endforeach
+                        </div>
+                        @endif
+                    </th>
                     @endforeach
                 </tr>
             </thead>
@@ -55,13 +75,13 @@
                     @endforeach
                     <td class="text-center">{{ $record['totalAttendance'] }}</td>
                     <td class="text-center"><strong>{{ $record['weeklyHours'] }}</strong></td>
-                    <td class="text-center">
-                        <div @class(['hours', 'hours-short' => $record['difference'] < 0, 'hours-over' => $record['difference'] > 0])>
-                            <strong>{{ $record['differenceHours'] }}</strong>
-                        </div>
-                        @if($record['weeklyTarget'])
-                        <small class="text-nowrap">Target: {{ $record['weeklyTarget'] }}</small>
-                        @endif
+                    <td class="text-center"><strong>{{ $record['weeklyTarget'] ?? '-' }}</strong></td>
+                    <td @class([
+                        'text-center hours',
+                        'hours-short' => $record['difference'] < 0,
+                        'hours-over' => $record['difference'] > 0,
+                    ])>
+                        <strong>{{ $record['differenceHours'] }}</strong>
                     </td>
                 </tr>
                 @endforeach
@@ -69,7 +89,7 @@
         </table>
         @else
         <div class="alert alert-danger" role="alert">
-            No Data for this Week
+            {{ $belowTarget ? 'No employees below the weekly target for this selection.' : 'No Data for this Week' }}
             <button type="button" class="close" data-dismiss="alert" aria-label="Close">
                 <span aria-hidden="true">&times;</span>
             </button>
